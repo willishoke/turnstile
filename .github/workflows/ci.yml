@@ -1,0 +1,29 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Installs elan, reads lean-toolchain (v4.29.1), runs `lake build`
+      # (builds the Turnstile library + the turnstile executable).
+      - name: Build
+        uses: leanprover/lean-action@v1
+        with:
+          test: false
+          lint: false
+
+      # Compile-time schema golden checks (the `#guard`s in Examples.lean).
+      - name: Schema golden checks
+        run: lake build Turnstile.Examples
+
+      # End-to-end stdio MCP server assertions.
+      - name: Smoke test
+        run: bash test/smoke.sh

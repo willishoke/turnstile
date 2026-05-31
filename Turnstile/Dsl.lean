@@ -17,7 +17,9 @@ open Lean Elab Command
 declare_syntax_cat toolField
 syntax (docComment)? ident " : " term (" where " term)? : toolField
 
-syntax (name := toolArgsCmd) "tool_args " ident " where " toolField+ : command
+-- `many1Indent` makes the field block indentation-sensitive: a dedent (e.g. the
+-- next top-level declaration) ends it, so a following doc-comment isn't eaten.
+syntax (name := toolArgsCmd) "tool_args " ident " where " many1Indent(toolField) : command
 
 /-- Trim leading/trailing ASCII whitespace (avoids the deprecated `String.trim`). -/
 private def trimStr (s : String) : String :=
