@@ -29,11 +29,29 @@ structure Tool where
   /-- Handler: receives the `arguments` object, returns an MCP result object. -/
   handler     : Json → IO Json
 
-/-- A server is its identity plus a tool registry. -/
+/-- A registered MCP resource — a document or catalog the client can read. -/
+structure Resource where
+  uri         : String
+  name        : String
+  description : String := ""
+  mimeType    : String := "text/plain"
+  /-- Read handler: produce the resource's text contents. -/
+  read        : IO String
+
+/-- A registered MCP prompt — a named message template. -/
+structure Prompt where
+  name        : String
+  description : String := ""
+  /-- Get handler: produce the prompt result (`{messages: [...]}`). -/
+  get         : IO Json
+
+/-- A server is its identity plus tool / resource / prompt registries. -/
 structure Server where
-  name    : String := "turnstile"
-  version : String := "0.1.0"
-  tools   : List Tool := []
+  name      : String := "turnstile"
+  version   : String := "0.1.0"
+  tools     : List Tool := []
+  resources : List Resource := []
+  prompts   : List Prompt := []
 
 /-- Wrap a string as a single-item MCP text `content` result. -/
 def textResult (s : String) : Json :=
@@ -45,6 +63,12 @@ def errorResult (s : String) : Json :=
   Json.mkObj [("content", Json.arr #[
     Json.mkObj [("type", Json.str "text"), ("text", Json.str s)]]),
     ("isError", Json.bool true)]
+
+/-- A `prompts/get` result with a single user text message. -/
+def textPrompt (text : String) : Json :=
+  Json.mkObj [("messages", Json.arr #[
+    Json.mkObj [("role", Json.str "user"),
+                ("content", Json.mkObj [("type", Json.str "text"), ("text", Json.str text)])]])]
 
 /-- Build a tool from a *typed* handler. The `inputSchema` is derived from `α`
     and the call's `arguments` are decoded with `FromJson`; a decode failure is
@@ -63,11 +87,20 @@ def Tool.typed {α : Type} [FromJson α] [ToJsonSchema α]
 def Server.toolByName (srv : Server) (n : String) : Option Tool :=
   srv.tools.find? (·.name == n)
 
+def Server.resourceByUri (srv : Server) (u : String) : Option Resource :=
+  srv.resources.find? (·.uri == u)
+
+def Server.promptByName (srv : Server) (n : String) : Option Prompt :=
+  srv.prompts.find? (·.name == n)
+
 /-- The `initialize` result, echoing the client's protocol version if given. -/
 def Server.initializeResult (srv : Server) (clientProtocol : Option String) : Json :=
+  let caps : List (String × Json) := [("tools", Json.mkObj [])]
+    ++ (if srv.resources.isEmpty then [] else [("resources", Json.mkObj [])])
+    ++ (if srv.prompts.isEmpty then [] else [("prompts", Json.mkObj [])])
   Json.mkObj [
     ("protocolVersion", Json.str (clientProtocol.getD defaultProtocolVersion)),
-    ("capabilities", Json.mkObj [("tools", Json.mkObj [])]),
+    ("capabilities", Json.mkObj caps),
     ("serverInfo", Json.mkObj [
       ("name", Json.str srv.name), ("version", Json.str srv.version)])]
 
@@ -78,6 +111,19 @@ def Server.toolsListResult (srv : Server) : Json :=
                 ("description", Json.str t.description),
                 ("inputSchema", t.inputSchema)]
   Json.mkObj [("tools", Json.arr (srv.tools.map entry).toArray)]
+
+/-- The `resources/list` result. -/
+def Server.resourcesListResult (srv : Server) : Json :=
+  let entry := fun (r : Resource) =>
+    Json.mkObj [("uri", Json.str r.uri), ("name", Json.str r.name),
+                ("description", Json.str r.description), ("mimeType", Json.str r.mimeType)]
+  Json.mkObj [("resources", Json.arr (srv.resources.map entry).toArray)]
+
+/-- The `prompts/list` result. -/
+def Server.promptsListResult (srv : Server) : Json :=
+  let entry := fun (p : Prompt) =>
+    Json.mkObj [("name", Json.str p.name), ("description", Json.str p.description)]
+  Json.mkObj [("prompts", Json.arr (srv.prompts.map entry).toArray)]
 
 /-- Dispatch one request. Returns `none` for handled notifications. -/
 def Server.handle (srv : Server) (req : Request) : IO (Option Json) := do
@@ -102,6 +148,29 @@ def Server.handle (srv : Server) (req : Request) : IO (Option Json) := do
           let args := (req.params.getObjVal? "arguments").toOption.getD (Json.mkObj [])
           let content ← tool.handler args
           return some (mkResult id content)
+    | "resources/list" =>
+      return some (mkResult id srv.resourcesListResult)
+    | "resources/read" =>
+      match req.params.getObjValAs? String "uri" with
+      | .error e => return some (mkError id invalidParamsCode s!"invalid params: {e}")
+      | .ok uri =>
+        match srv.resourceByUri uri with
+        | none => return some (mkError id invalidParamsCode s!"unknown resource: {uri}")
+        | some res =>
+          let text ← res.read
+          return some (mkResult id (Json.mkObj [("contents", Json.arr #[
+            Json.mkObj [("uri", Json.str res.uri), ("mimeType", Json.str res.mimeType),
+                        ("text", Json.str text)]])]))
+    | "prompts/list" =>
+      return some (mkResult id srv.promptsListResult)
+    | "prompts/get" =>
+      match req.params.getObjValAs? String "name" with
+      | .error e => return some (mkError id invalidParamsCode s!"invalid params: {e}")
+      | .ok name =>
+        match srv.promptByName name with
+        | none => return some (mkError id invalidParamsCode s!"unknown prompt: {name}")
+        | some prompt =>
+          return some (mkResult id (← prompt.get))
     | "ping" =>
       return some (mkResult id (Json.mkObj []))
     | other =>
