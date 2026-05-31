@@ -1,4 +1,5 @@
 import Turnstile.Rpc
+import Turnstile.Schema
 
 /-!
 # MCP protocol face
@@ -38,6 +39,26 @@ structure Server where
 def textResult (s : String) : Json :=
   Json.mkObj [("content", Json.arr #[
     Json.mkObj [("type", Json.str "text"), ("text", Json.str s)]])]
+
+/-- An MCP text result flagged as an error (`isError: true`). -/
+def errorResult (s : String) : Json :=
+  Json.mkObj [("content", Json.arr #[
+    Json.mkObj [("type", Json.str "text"), ("text", Json.str s)]]),
+    ("isError", Json.bool true)]
+
+/-- Build a tool from a *typed* handler. The `inputSchema` is derived from `α`
+    and the call's `arguments` are decoded with `FromJson`; a decode failure is
+    surfaced as an MCP error result. This is the structural boundary — the
+    refinement-typed `Validate` layer is designed to wrap `run` later. -/
+def Tool.typed {α : Type} [FromJson α] [ToJsonSchema α]
+    (name description : String) (run : α → IO Json) : Tool :=
+  { name := name
+    description := description
+    inputSchema := @ToJsonSchema.jsonSchema α _
+    handler := fun args =>
+      match (fromJson? args : Except String α) with
+      | .ok a    => run a
+      | .error e => pure (errorResult s!"invalid arguments: {e}") }
 
 def Server.toolByName (srv : Server) (n : String) : Option Tool :=
   srv.tools.find? (·.name == n)

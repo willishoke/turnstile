@@ -2,20 +2,15 @@ import Turnstile
 
 open Lean Turnstile
 
-/-- A demo tool. The `inputSchema` is hand-written in M1; deriving it from a
-    Lean argument type is the next layer (see ARCHITECTURE.md). -/
-def greet : Tool where
-  name        := "greet"
-  description := "Say hello to someone."
-  inputSchema := Json.mkObj [
-    ("type", Json.str "object"),
-    ("properties", Json.mkObj [
-      ("name", Json.mkObj [("type", Json.str "string")])]),
-    ("required", Json.arr #[Json.str "name"]),
-    ("additionalProperties", Json.bool false)]
-  handler := fun args => do
-    let who := (args.getObjValAs? String "name").toOption.getD "world"
-    return textResult s!"Hello, {who}!"
+/-- A tool's arguments are an ordinary Lean type. `FromJson` decodes the call;
+    `ToJsonSchema` derives the advertised `inputSchema` — no hand-written JSON. -/
+structure GreetArgs where
+  name : String
+  deriving FromJson, ToJsonSchema
+
+def greet : Tool :=
+  Tool.typed "greet" "Say hello to someone."
+    (fun (a : GreetArgs) => pure (textResult s!"Hello, {a.name}!"))
 
 def main : IO Unit :=
   Server.run { tools := [greet] }
