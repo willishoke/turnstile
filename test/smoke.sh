@@ -20,6 +20,10 @@ out=$(printf '%s\n' \
   '{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"greet","arguments":{"name":123}}}' \
   '{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"nope"}}' \
   '{"jsonrpc":"2.0","id":7,"method":"frobnicate"}' \
+  '{"jsonrpc":"2.0","id":8,"method":"resources/list"}' \
+  '{"jsonrpc":"2.0","id":9,"method":"resources/read","params":{"uri":"turnstile://manual"}}' \
+  '{"jsonrpc":"2.0","id":10,"method":"prompts/list"}' \
+  '{"jsonrpc":"2.0","id":11,"method":"prompts/get","params":{"name":"greet-someone"}}' \
   '{not valid json}' \
   | "$BIN")
 
@@ -48,10 +52,19 @@ has '"code":-32602'   # invalid params (unknown tool)
 has '"code":-32601'   # method not found
 # malformed JSON yields a parse error with null id
 has '"code":-32700'
+# initialize advertises resources + prompts capabilities (the demo has both)
+has '"resources":{}'
+has '"prompts":{}'
+# resources/list + resources/read serve the registered resource
+has '"uri":"turnstile://manual"'
+has 'Turnstile demo'
+# prompts/list + prompts/get serve the registered prompt
+has '"name":"greet-someone"'
+has 'Greet someone by name'
 
-# The notification and the blank line must produce NO response: ids 1..7 plus
-# the parse-error (id null) = 8 response lines exactly.
+# The notification and the blank line must produce NO response: ids 1..11 plus
+# the parse-error (id null) = 12 response lines exactly.
 n=$(echo "$out" | grep -c '"jsonrpc"')
-[[ "$n" -eq 8 ]] || fail "expected 8 responses (notification + blank line silent), got $n"
+[[ "$n" -eq 12 ]] || fail "expected 12 responses (notification + blank line silent), got $n"
 
 echo "SMOKE OK — $n responses, all assertions passed"
