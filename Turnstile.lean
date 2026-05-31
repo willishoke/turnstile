@@ -1,5 +1,6 @@
 import Turnstile.Rpc
 import Turnstile.Schema
+import Turnstile.Dsl
 import Turnstile.Mcp
 
 /-!

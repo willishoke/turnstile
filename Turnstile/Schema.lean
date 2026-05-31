@@ -27,6 +27,9 @@ instance : ToJsonSchema Nat    := ⟨Json.mkObj [("type", Json.str "integer")]�
 instance : ToJsonSchema Int    := ⟨Json.mkObj [("type", Json.str "integer")]⟩
 instance : ToJsonSchema Bool   := ⟨Json.mkObj [("type", Json.str "boolean")]⟩
 instance : ToJsonSchema Float  := ⟨Json.mkObj [("type", Json.str "number")]⟩
+/-- A free-form JSON object passed through opaquely (e.g. a generic program's
+    `type_args`). Structural validation stops here; this is a natural M3 site. -/
+instance : ToJsonSchema Json    := ⟨Json.mkObj [("type", Json.str "object")]⟩
 
 instance [ToJsonSchema α] : ToJsonSchema (Array α) :=
   ⟨Json.mkObj [("type", Json.str "array"), ("items", @jsonSchema α _)]⟩
@@ -35,6 +38,13 @@ instance [ToJsonSchema α] : ToJsonSchema (List α) :=
 /-- An `Option` field carries its inner schema; optionality is expressed by
     omission from the enclosing object's `required` list, not here. -/
 instance [ToJsonSchema α] : ToJsonSchema (Option α) := ⟨@jsonSchema α _⟩
+
+/-- Merge extra key/value pairs onto an object schema. The `tool_args` DSL uses
+    this to add `description`/constraints onto a field's derived base schema. -/
+def mergeObj (base : Json) (extra : List (String × Json)) : Json :=
+  match base with
+  | .obj m => Json.mkObj (m.toList ++ extra)
+  | _      => Json.mkObj extra
 
 end ToJsonSchema
 
