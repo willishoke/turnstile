@@ -10,7 +10,7 @@ jobs:
   build-and-test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       # Installs elan, reads lean-toolchain (v4.29.1), runs `lake build`
       # (builds the Turnstile library + the turnstile executable).
