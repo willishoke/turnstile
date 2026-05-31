@@ -1,0 +1,10 @@
+name = "turnstile"
+version = "0.1.0"
+defaultTargets = ["turnstile"]
+
+[[lean_lib]]
+name = "Turnstile"
+
+[[lean_exe]]
+name = "turnstile"
+root = "Main"
