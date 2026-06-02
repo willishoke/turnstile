@@ -3,8 +3,10 @@
 > Build MCP servers in Lean 4 where every boundary carries a proof.
 
 This document describes what Turnstile is, the gap it fills, and the layered
-design it follows. It is a design artifact, not yet a description of shipped
-code — where something is aspirational it says so.
+design it follows. M1 (the structural framework) and M2 (a real tool surface
+on Turnstile) have shipped; M3 (the `Validate` proof-carrying layer) is still
+design-stage. Where something is aspirational it says so — see
+[Build sequencing](#build-sequencing) for what is and isn't built.
 
 ## What Turnstile is — and is not
 
@@ -152,14 +154,22 @@ The two halves above are deliberately decoupled so the project ships value
 early and only pays for the research-flavoured part once it has a concrete
 consumer.
 
-- **M1 — structural framework.** stdio transport, JSON-RPC dispatch,
+- **M1 — structural framework. ✅ shipped.** stdio transport, JSON-RPC dispatch,
   `deriving`-based codec + JSON-Schema emission, the tool/resource/prompt
-  handler registry, the ergonomic tool-definition API. No proofs. This alone is
-  a usable FastMCP-for-Lean.
-- **M2 — dogfood.** Port a real, non-trivial MCP server's tool surface onto
-  Turnstile (the [tropical](https://github.com/willishoke) synth's ~30-tool MCP
-  interface is the intended first target). This is the forcing function for the
-  ergonomics and the "second concrete consumer" that justifies any abstraction.
+  handler registry, and the ergonomic tool-definition API (the `tool_args`
+  DSL — doc-comments become descriptions, a `where` bound becomes `minimum`,
+  `Option` becomes not-required). No proofs. This alone is a usable
+  FastMCP-for-Lean.
+- **M2 — dogfood. ✅ shipped.** The
+  [tropical](https://github.com/willishoke/tropical) synth's MCP interface runs
+  on Turnstile: a native Lean front door
+  ([`lean/Main.lean`](https://github.com/willishoke/tropical/blob/main/lean/Main.lean))
+  exposes its full surface — 23 tools plus resources and prompts — as typed
+  `tool_args` structures with derived schemas, validates each call at the
+  boundary, and relays to the existing engine. Tropical pulls Turnstile
+  cross-repo via Lake, so it is a genuine downstream consumer, not an in-tree
+  example. This is the forcing function for the ergonomics and the "second
+  concrete consumer" that justifies any abstraction.
 - **M3 — provable boundaries.** Add the `Validate` layer, motivated by the
   handful of genuinely semantic invariants in the M2 consumer (e.g. type-correct
   wiring, acyclic graphs) rather than designed in a vacuum. The make-or-break
