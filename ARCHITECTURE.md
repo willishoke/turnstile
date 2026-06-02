@@ -3,10 +3,11 @@
 > Build MCP servers in Lean 4 where every boundary carries a proof.
 
 This document describes what Turnstile is, the gap it fills, and the layered
-design it follows. M1 (the structural framework) and M2 (a real tool surface
-on Turnstile) have shipped; M3 (the `Validate` proof-carrying layer) is still
-design-stage. Where something is aspirational it says so — see
-[Build sequencing](#build-sequencing) for what is and isn't built.
+design it follows. v0.1.0 ships the structural framework — the typed
+tool/resource/prompt surface over stdio JSON-RPC — and is proven out by a real
+downstream consumer. The capability that gives the project its name,
+proof-carrying boundaries, is the v0.2 target. Where something is not yet built,
+this document says so; see [Release status and roadmap](#release-status-and-roadmap).
 
 ## What Turnstile is — and is not
 
@@ -61,8 +62,8 @@ Layer 0  async IO / event loop
            Std.Internal.Async (libuv-backed, Lean ≥ 4.17).
            Consumed, never built.
 Layer 1  transport
-           stdio (newline-delimited JSON-RPC) — the first, safe target.
-           streamable HTTP/SSE — later, once Layer 0 ergonomics are proven.
+           stdio (newline-delimited JSON-RPC), shipped in v0.1.0.
+           streamable HTTP/SSE is a later target.
 Layer 2  JSON codec + schema
            ToJson/FromJson (Lean core `deriving`) for the codec;
            a Turnstile-provided JSON-Schema deriver for tool manifests.
@@ -91,13 +92,13 @@ the most common way these frameworks go wrong:
 2. **Validate** — is the well-formed value *admissible*? This is where
    "provable boundaries" lives, and it is **optional and layered on top**.
 
-### Default path: structural parity (ship this first)
+### Default path: structural parity
 
 The default Turnstile path uses Layer 2 only: derive a schema, decode to `T`,
 dispatch. **No `Decidable`, no `Prop`, no proof terms.** This is exact FastMCP
-parity and is everything needed to stand up a working server. FastMCP and
-Pydantic prove nothing; neither does this path. It must be frictionless, and it
-must never require the author to understand Lean's proof layer.
+parity and is everything needed to stand up a working server — it is what
+v0.1.0 ships. FastMCP and Pydantic prove nothing; neither does this path. It is
+frictionless and never requires the author to understand Lean's proof layer.
 
 ### Optional path: provable boundaries
 
@@ -148,41 +149,47 @@ Auto-discharge owns the boring obligations; the author owns only the meaningful
 one. Get that split right and the proof obligations feel like continuity, not
 tax. Get it wrong and even proof-loving users walk.
 
-## Build sequencing
+## Release status and roadmap
 
-The two halves above are deliberately decoupled so the project ships value
-early and only pays for the research-flavoured part once it has a concrete
-consumer.
+The structural framework and the proof-carrying layer are deliberately
+decoupled: the framework is useful on its own, and the proof layer is added
+once there is a concrete consumer to motivate which invariants are worth
+proving.
 
-- **M1 — structural framework. ✅ shipped.** stdio transport, JSON-RPC dispatch,
-  `deriving`-based codec + JSON-Schema emission, the tool/resource/prompt
-  handler registry, and the ergonomic tool-definition API (the `tool_args`
-  DSL — doc-comments become descriptions, a `where` bound becomes `minimum`,
-  `Option` becomes not-required). No proofs. This alone is a usable
-  FastMCP-for-Lean.
-- **M2 — dogfood. ✅ shipped.** The
-  [tropical](https://github.com/willishoke/tropical) synth's MCP interface runs
-  on Turnstile: a native Lean front door
-  ([`lean/Main.lean`](https://github.com/willishoke/tropical/blob/main/lean/Main.lean))
-  exposes its full surface — 23 tools plus resources and prompts — as typed
-  `tool_args` structures with derived schemas, validates each call at the
-  boundary, and relays to the existing engine. Tropical pulls Turnstile
-  cross-repo via Lake, so it is a genuine downstream consumer, not an in-tree
-  example. This is the forcing function for the ergonomics and the "second
-  concrete consumer" that justifies any abstraction.
-- **M3 — provable boundaries.** Add the `Validate` layer, motivated by the
-  handful of genuinely semantic invariants in the M2 consumer (e.g. type-correct
-  wiring, acyclic graphs) rather than designed in a vacuum. The make-or-break
-  spike is a single end-to-end refinement-typed tool: predicate → auto-derived
-  structural discharge → handler receiving the proof, with the *boring*
-  obligations vanishing. If that spike is clean, the differentiator is real.
+### v0.1.0 — the structural framework (shipped)
+
+stdio transport, JSON-RPC dispatch, `deriving`-based codec and JSON-Schema
+emission, the tool/resource/prompt handler registry, and the ergonomic
+tool-definition surface — the `tool_args` DSL, where doc-comments become field
+descriptions, a `where` bound becomes a `minimum`, and `Option` fields are
+optional. No proofs are involved; this is a usable FastMCP-for-Lean on its own.
+
+It is exercised by an external consumer. The
+[Tropical](https://github.com/willishoke/tropical) synth's MCP interface runs on
+Turnstile through a native Lean front door
+([`lean/Main.lean`](https://github.com/willishoke/tropical/blob/main/lean/Main.lean))
+that exposes its full surface — 23 tools plus resources and prompts — as typed
+`tool_args` structures with derived schemas, validates each call at the
+boundary, and relays to the existing engine. Tropical depends on Turnstile as a
+Lake git dependency, so it uses the framework from outside this repo rather than
+as an in-tree example.
+
+### v0.2 — provable boundaries
+
+The `Validate` layer described above, motivated by the genuinely semantic
+invariants in the Tropical surface (type-correct wiring, acyclic graphs) rather
+than designed in a vacuum. The proving ground is a single end-to-end
+refinement-typed tool: predicate → auto-derived structural discharge → handler
+receiving the proof, with the boring obligations discharged for free. If that
+holds up, the differentiator is real.
 
 ## Packaging
 
 - Repo `turnstile`; Lake package and root module `Turnstile`; `import Turnstile`.
-- Distributed via Lake / [Reservoir](https://reservoir.lean-lang.org) — the only
-  registry that matters here (not crates/PyPI). Reservoir indexing requires a
-  root `lake-manifest.json`, an OSI license (MIT — done), and ≥ 2 GitHub stars.
+- Consumed via Lake as a git dependency today
+  (`require turnstile from git "…"`), which is how Tropical depends on it. A
+  listing on [Reservoir](https://reservoir.lean-lang.org), Lean's package index,
+  is planned.
 - If a family emerges (low-level protocol SDK, ergonomic layer, a future
   non-MCP face), `Turnstile` is the umbrella and the pieces live under it
   (`Turnstile.Rpc`, `Turnstile.Server`, …) rather than as `*-mcp` siblings.
@@ -190,12 +197,11 @@ consumer.
 ## Open questions
 
 - **Transport maturity.** Is Lean's libuv-backed async/HTTP stack ready for a
-  streamable-HTTP transport, or does stdio carry M1 and M2 alone? (stdio is the
-  safe assumption.)
-- **Schema derivation.** The JSON-Schema deriver is real metaprogramming
-  (`deriving` handlers / elaboration) — the most hands-on part of M1 and the
-  area with the thinnest LLM assistance.
+  streamable-HTTP transport, or does stdio remain the only safe target for now?
+- **Schema derivation reach.** The JSON-Schema deriver covers the cases the
+  Tropical surface needs; how far it generalizes across arbitrary nested and
+  recursive types is still being mapped.
 - **Auto-discharge reach.** Can the structural shell genuinely vanish for the
-  common case, leaving only the semantic atom? This is the M3 hypothesis and
-  the project's actual risk — not proof-aversion, but whether the boring
-  obligations can be made to cost zero.
+  common case, leaving only the semantic atom? This is the central bet of the
+  provable-boundaries layer — the risk is not proof-aversion but whether the
+  boring obligations can be made to cost zero.

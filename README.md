@@ -17,13 +17,13 @@ body. Not guardrails for your LLM; provable boundaries.
 > **Not** to be confused with `lean-mcp` / `lean-lsp-mcp`, which expose Lean
 > *to* an agent. Turnstile is the library you write MCP servers *in*.
 
-## Status
+## v0.1.0
 
-**M1 (working).** A stdio MCP server over JSON-RPC 2.0 — `initialize`,
-`tools/list`, `tools/call`, `ping`. A tool is defined from an ordinary Lean
-type: `FromJson` decodes the call and a derived `ToJsonSchema` produces the
-advertised `inputSchema`, so there is no hand-written JSON Schema and malformed
-arguments are rejected at the boundary.
+A working stdio MCP server over JSON-RPC 2.0 — `initialize`, `tools/list`,
+`tools/call`, `ping`, plus `resources/*` and `prompts/*`. A tool is defined
+from an ordinary Lean type: `FromJson` decodes the call and a derived
+`ToJsonSchema` produces the advertised `inputSchema`, so there is no
+hand-written JSON Schema and malformed arguments are rejected at the boundary.
 
 ```lean
 structure GreetArgs where
@@ -37,25 +37,31 @@ def greet : Tool :=
 def main : IO Unit := Server.run { tools := [greet] }
 ```
 
-**M2 (working).** A real tool surface runs on Turnstile:
-[Tropical](https://github.com/willishoke/tropical) — a realtime audio
-synthesis language — drives its MCP server through a native Lean 4 front
-door built on Turnstile
-([`lean/Main.lean`](https://github.com/willishoke/tropical/blob/main/lean/Main.lean)).
-Its whole tool surface — 23 tools plus resources and prompts — is authored
-as typed `tool_args` structures whose schemas are derived, not hand-written;
-each call is decoded and validated against its type at the boundary and then
-relayed to the engine. Tropical pulls Turnstile cross-repo via Lake, so it
-exercises the framework as a real downstream consumer. (Two of those tools,
-`Replicate` and `StartAudio`, are mirrored here in
-[`Turnstile/Examples.lean`](./Turnstile/Examples.lean) with compile-time
-`#guard` golden checks pinning the derived schema.)
+The `tool_args` DSL reads further schema detail straight from the definition:
+doc-comments become field descriptions, a `where` bound becomes a `minimum`,
+and `Option` fields are optional rather than required.
 
-Validation is structural only so far — the refinement-typed `Validate` layer
-(proof-carrying admissibility) is **M3**. See [ARCHITECTURE.md](./ARCHITECTURE.md)
-for the full sequencing.
+The release is exercised by a real downstream consumer.
+[Tropical](https://github.com/willishoke/tropical) — a realtime audio synthesis
+language — drives its entire MCP interface (23 tools plus resources and prompts)
+through a native Lean 4 front door built on Turnstile
+([`lean/Main.lean`](https://github.com/willishoke/tropical/blob/main/lean/Main.lean)).
+Tropical depends on Turnstile as a Lake git dependency, so the framework is used
+from outside its own repo, not just in-tree. Two of those tools — `Replicate`
+and `StartAudio` — are mirrored in
+[`Turnstile/Examples.lean`](./Turnstile/Examples.lean) with compile-time
+`#guard` checks that pin the derived schema.
 
 Build: `lake build`; run the demo server on stdio: `lake exe turnstile`.
+
+## Roadmap
+
+The capability the tagline promises — **provable boundaries** — is the focus of
+the next release. Today every request is decoded and structurally validated;
+v0.2 adds an optional refinement-typed `Validate` layer, so a handler can
+require that a semantic property has been *proved* of its input, with the proof
+in scope in the handler body. [ARCHITECTURE.md](./ARCHITECTURE.md) covers the
+design and the open questions.
 
 ## License
 
