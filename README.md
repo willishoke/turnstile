@@ -37,10 +37,23 @@ def greet : Tool :=
 def main : IO Unit := Server.run { tools := [greet] }
 ```
 
+**M2 (working).** A real tool surface runs on Turnstile:
+[Tropical](https://github.com/willishoke/tropical) — a realtime audio
+synthesis language — drives its MCP server through a native Lean 4 front
+door built on Turnstile
+([`lean/Main.lean`](https://github.com/willishoke/tropical/blob/main/lean/Main.lean)).
+Its whole tool surface — 23 tools plus resources and prompts — is authored
+as typed `tool_args` structures whose schemas are derived, not hand-written;
+each call is decoded and validated against its type at the boundary and then
+relayed to the engine. Tropical pulls Turnstile cross-repo via Lake, so it
+exercises the framework as a real downstream consumer. (Two of those tools,
+`Replicate` and `StartAudio`, are mirrored here in
+[`Turnstile/Examples.lean`](./Turnstile/Examples.lean) with compile-time
+`#guard` golden checks pinning the derived schema.)
+
 Validation is structural only so far — the refinement-typed `Validate` layer
-(proof-carrying admissibility) is **M3**. Next is **M2**: porting a real tool
-surface onto Turnstile. See [ARCHITECTURE.md](./ARCHITECTURE.md) for the full
-sequencing.
+(proof-carrying admissibility) is **M3**. See [ARCHITECTURE.md](./ARCHITECTURE.md)
+for the full sequencing.
 
 Build: `lake build`; run the demo server on stdio: `lake exe turnstile`.
 
